@@ -104,13 +104,19 @@ USE_I18N = True
 
 USE_TZ = True
 
+# Настройки для HTTPS
+SECURE_SSL_REDIRECT = False if "test" in sys.argv else True
+SESSION_COOKIE_SECURE = False if "test" in sys.argv else True
+CSRF_COOKIE_SECURE = False if "test" in sys.argv else True
+SECURE_PROXY_SSL_HEADER = None if "test" in sys.argv else ("HTTP_X_FORWARDED_PROTO", "https")
+
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [
-    os.path.join(BASE_DIR, "static"),
+    BASE_DIR / "static",
 ]
-STATIC_ROOT = "/app/staticfiles"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
-MEDIA_URL = "media/"
+MEDIA_URL = "/media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

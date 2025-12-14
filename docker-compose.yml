@@ -10,29 +10,27 @@ services:
       - "8000:8000"
     expose:
       - "8000"
-    env_file:
-      - .env
     volumes:
       - static_volume:/app/staticfiles
+    env_file:
+      - .env
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
-    healthcheck:
-      test: ["curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   nginx:
     build:
       context: ./nginx
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - static_volume:/app/staticfiles
+      - ./nginx/ssl:/etc/nginx/ssl  # Добавленный том для SSL
+      - static_volume:/app/staticfiles  # Используем тот же volume, что и для web
+      - ./static:/app/static
     depends_on:
       - web
 
@@ -47,7 +45,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["pg_isready", "-U", "postgres"]
+      test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -87,12 +85,3 @@ volumes:
   postgres_data:
   redis_data:
   static_volume:
-
-# Дополнительные команды для управления
-# Перезапуск всех сервисов:
-# docker-compose down -v
-# docker-compose build --no-cache
-# docker-compose up -d
-
-# Сбор статических файлов:
-# docker-compose run --rm web python manage.py collectstatic --noinput
