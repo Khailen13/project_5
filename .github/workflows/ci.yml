@@ -85,7 +85,6 @@ jobs:
           docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/myapp:latest .
           docker push ${{ secrets.DOCKER_HUB_USERNAME }}/myapp:latest
 
-
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -97,56 +96,25 @@ jobs:
           ssh-private-key: ${{ secrets.SSH_KEY }}
 
       - name: Deploy to server
-        uses: appleboy/ssh-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_IP }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          script: |
-            set -ex
-            echo "--- Начало деплоя ---"
-            date
-          
-            # Проверка версии Docker
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USER }}@${{ secrets.SERVER_IP }} << EOF
             docker --version
-          
-            # Проверка наличия образа
-            if ! docker image inspect ${{ secrets.DOCKER_HUB_USERNAME }}/myapp:latest > /dev/null 2>&1; then
-              echo "Образ не найден, выполняем загрузку"
-              docker pull ${{ secrets.DOCKER_HUB_USERNAME }}/myapp:latest
-            else
-              echo "Образ уже существует"
-            fi
-          
-            # Остановка и удаление старого контейнера
+
             docker container stop myapp || true
             docker container rm myapp || true
-          
-            # Запуск нового контейнера на порту 443 с HTTPS
+
+            docker pull ${{ secrets.DOCKER_HUB_USERNAME }}/myapp:latest
+
             docker run -d \
               --name myapp \
-              -p 443:443 \
-              -v /etc/nginx/ssl/cert.pem:/etc/nginx/ssl/cert.pem \
-              -v /etc/nginx/ssl/privkey.pem:/etc/nginx/ssl/privkey.pem \
-              --env SSL_CERT_PATH=/etc/nginx/ssl/cert.pem \
-              --env SSL_KEY_PATH=/etc/nginx/ssl/privkey.pem \
+              -p 127.0.0.1:8000:8000 \
+              -e "DEBUG=$DEBUG" \
+              -e "SECRET_KEY=${{ secrets.SECRET_KEY }}" \
               ${{ secrets.DOCKER_HUB_USERNAME }}/myapp:latest
-          
-            # Перезапуск Nginx (если он управляется отдельно)
-            systemctl restart nginx || true
-          
-            # Проверка статуса контейнера
-            docker ps | grep myapp
-          
-            # Проверка логов контейнера
+
+            echo "Список всех контейнеров:"
+            docker ps -a
+
+            echo "Логи контейнера:"
             docker logs myapp
-           
-            # Проверка работоспособности через HTTPS
-            sleep 30
-            curl -f -k https://localhost || { echo "Приложение не отвечает"; exit 1; }
-          
-            # Проверка SSL-соединения
-            openssl s_client -connect localhost:443 </dev/null 2>&1 | grep "Verify return code: 0 (ok)"
-          
-            echo "--- Деплой завершен ---"
-            date
+          EOF
