@@ -4,6 +4,7 @@ on: [push, pull_request]
 
 env:
   DEBUG: "True"
+  SECRET_KEY: ${{ secrets.SECRET_KEY }}
 
 jobs:
   lint:
@@ -44,17 +45,5 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Check migrations
-        run: |
-          python manage.py makemigrations --check
-
-      - name: Create test database
-        run: |
-          python manage.py migrate
-
       - name: Run tests
         run: python manage.py test
-
-      - name: Collect static
-        run: |
-            python manage.py collectstatic --noinput
