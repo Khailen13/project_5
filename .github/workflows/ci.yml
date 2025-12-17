@@ -47,3 +47,26 @@ jobs:
 
       - name: Run tests
         run: python manage.py test
+
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Log in to Docker Hub
+        run: echo ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }} | docker login -u ${{ secrets.DOCKER_HUB_USERNAME }} --password-stdin
+
+      - name: Build web service image
+        run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }} .
+
+      - name: Build Nginx image
+        working-directory: nginx
+        run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }} .
+
+      - name: Push web service image
+        run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }}
+
+      - name: Push Nginx image
+        run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }}
