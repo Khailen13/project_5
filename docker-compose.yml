@@ -1,7 +1,7 @@
 name: project
 services:
   web:
-    restart: unless-stopped
+    restart: always
     image: ${DOCKER_HUB_USERNAME}/web:latest
     env_file:
       - .env
@@ -14,13 +14,13 @@ services:
       - db
       - redis
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/ || exit 1"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
       interval: 30s
       timeout: 10s
       retries: 5
 
   nginx:
-    restart: unless-stopped
+    restart: always
     image: ${DOCKER_HUB_USERNAME}/nginx:latest
     env_file:
       - .env
@@ -32,7 +32,7 @@ services:
       - web
 
   db:
-    restart: unless-stopped
+    restart: always
     image: postgres:16
     env_file:
       - .env
@@ -45,13 +45,13 @@ services:
       retries: 5
 
   redis:
-    restart: unless-stopped
+    restart: always
     image: redis:7-alpine
     volumes:
       - redis_data:/data
 
   celery:
-    restart: unless-stopped
+    restart: always
     image: ${DOCKER_HUB_USERNAME}/web:latest
     env_file:
       - .env
@@ -63,7 +63,7 @@ services:
         condition: service_started
 
   celery_beat:
-    restart: unless-stopped
+    restart: always
     image: ${DOCKER_HUB_USERNAME}/web:latest
     env_file:
       - .env

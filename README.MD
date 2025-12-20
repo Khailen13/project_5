@@ -51,9 +51,11 @@
 но доступ к просмотру детальной информации, редактированию и удалению есть только у создателя материала.
 3. У группы модераторов есть доступ к просмотру детальной информации о курсе и уроке, но нет прав для создания и удаления.
 
-Организован вывод API-документации для проекта. Документация доступна по адресам:
-* swagger/
-* redoc/
+Административная панель Django доступна по адресу http://<server-ip>/admin/
+
+API-документации доступна по адресам:
+* http://<server-ip>/swagger/
+* http://<server-ip>/redoc/
 
 Подключена возможность оплаты курсов через https://stripe.com/docs/api.
 
@@ -61,96 +63,135 @@
 
 Добавлена фоновая задача по блокировке пользователей при неактивности на сайте более 1 месяца.
 ## Установка:
-1. Подготовка окружения
-* Установите Docker Desktop:
-  * Скачайте с официального сайта: 
-  * Установите для вашей ОС
-  * Запустите Docker
-2. Клонирование репозитория
-    ```
-    # Перейдите в директорию для проектов
-    cd ~/Projects  # для Linux/MacOS
-    # или
-    cd C:\\Projects  # для Windows
-    
-    # Клонируйте репозиторий
-    git clone https://github.com/Khailen13/project_5.git
-    
-    # Перейдите в директорию проекта
-    cd project_5
-    
-    # Переключитесь на другую ветку
-    git checkout feature/homework_34
-    
-    ```
-3. Настройка окружения
+### Создание копии репозитория (fork)
+* Зайдите на репозиторий https://github.com/Khailen13/project_5.git
+* Нажмите кнопку **"Fork"** в правом верхнем углу GitHub
+* Создайте копию в своем аккаунте: `ваш-логин/project_5.git`
 
-   1. Создайте файл конфигурации .env путем копирования файла .env.sample.
-   2. Укажите данные в файле .env:
-        ```
-        SECRET_KEY=ваш_уникальный_ключ
-        
-        DEBUG=False
-        
-        POSTGRES_DB=имя_базы_данных
-        POSTGRES_USER=имя_пользователя
-        POSTGRES_PASSWORD=пароль
-        POSTGRES_HOST=хост
-        POSTGRES_PORT=порт
-        
-        STRIPE_API_KEY=api_ключ_stripe
-        
-        CELERY_BROKER_URL=URL_адрес_брокера_celery
-        CELERY_RESULT_BACKEND= URL_адрес_бэкенда_celery
-        
-        EMAIL_HOST_USER=логин_для_SMTP_сервера
-        EMAIL_HOST_PASSWORD=пароль_для_SMTP_сервера
-        ```
-4. Сборка и запуск проекта
+### Клонирование репозитория на локальный компьютер
+Клонирование репозитория на локальный компьютер можете выполнить с использованием команды:
+```
+git clone -b feature/homework_35_2 https://github.com/ВАШ-ЛОГИН/project_5.git
+```
+### Настройка переменных окружения (локально)
+В корне проекта создайте файл .env путем копирования файла .env.sample.
+Укажите значения для всех переменных окружения:
+* Django (SECRET_KEY, DEBUG)
+* PostgresQL (POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_HOST, POSTGRES_PORT)
+* Stripe (STRIPE_API_KEY)
+* Celery (CELERY_BROKER_URL, CELERY_RESULT_BACKEND)
+* ЯндексID (EMAIL_HOST_USER, EMAIL_HOST_PASSWORD)
+* Docker Hub (DOCKER_HUB_USERNAME)
+### Настройка GitHub Actions Secrets
+Файл .env с переменными окружения на сервере создается по GitHub Actions Secrets.
 
-    ````
-    docker-compose up -d
-    ````
-5. Проверка работы
+Добавить "секреты" в своем репозитории можно вручную: Settings → Secrets and variables → Actions.
 
-   1. Проверьте статус контейнеров:
-        ````
-        docker-compose ps
-        ````
-   2. Просмотрите логи:
-        ````
-        docker-compose logs -f
-        ````
-7. Дополнительные команды
+Для автоматического создания секретов c использованием GitHub CLI для переменных окружения .env
+в проекте добавлен специальный модуль /scripts/sync_secrets.py.
+Запустить модуль можно после установки GitHub CLI и авторизации:
+````
+# Авторизация после установки GitHub CLI
+gh auth login
 
-* Создание суперпользователя(email: admin@mail.ru; password: 123qwe - надо ли это выносить):
-    ````
-    docker-compose exec web python manage.py csu
-    ````
-* Перезапуск контейнеров:
-    ````
-    docker-compose restart
-    ````
+# Запустите скрипт синхронизации
+python3 scripts/sync_secrets.py
+```` 
+**Кроме переменных окружения в GitHub Actions Secrets необходимо добавить**:
+* DOCKER_HUB_ACCESS_TOKEN (токен Docker Hub - Personal access tokens)
+* SERVER_IP (IP сервера)
+* SSH_KEY (закрытая часть SSH-ключа для соединения с сервером, открытая часть - на сервере)
+* SSH_USER (пользователь SSH-ключа - указывается на сервере)
 
-* Остановка контейнеров:
-    ````
-    docker-compose down
-    ````
-* Удаление всех данных:
-    ````
-    docker-compose down --volumes
-    ````
+### Настройка сервера
+Развертывание приложения на удаленном сервере (первое и последующие) выполняется через GitHub Actions.
+#### Предварительная настройка (выполнить ДО первого деплоя)
+1. Установка Docker и Docker compose (плагин).
+Инструкции по установке см. на официальном сайте docs.docker.com.
+Например, инструкции для docker (ubuntu) и docker compose (linux) доступны на страницах https://docs.docker.com/engine/install/ubuntu/ и
+https://docs.docker.com/compose/install/linux/, соответственно.
+
+После установки проверьте:
+```
+docker --version
+docker compose version
+```
+2. Добавление пользователя в группу 'docker':
+```commandline
+sudo usermod -aG docker $USER
+newgrp docker
+```
+3. Настройка фаервола (UFW) и портов
+
+Выполните следующие команды:
+```commandline
+sudo ufw allow 22/tcp
+sudo ufw enable
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw status verbose
+```
+4. Настройка автоматического перезапуска контейнеров
+
+Systemd сервис для Web и Nginx:
+```commandline
+USER_NAME=$(whoami)
+PROJECT_DIR="/home/$USER_NAME/project"
+
+sudo tee /etc/systemd/system/docker-frontend.service << EOF
+[Unit]
+Description=Docker Frontend (Web + Nginx)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=$PROJECT_DIR
+ExecStart=/usr/bin/docker compose up web nginx
+ExecStop=/usr/bin/docker compose stop web nginx
+Restart=always
+RestartSec=10
+User=$USER_NAME
+Group=$USER_NAME
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+```
+Cron задачи для Celery и Celery Beat:
+```commandline
+USER_NAME=$(whoami)
+crontab -l | grep -v "docker compose up" | crontab -
+(crontab -l 2>/dev/null; echo "*/5 * * * * cd /home/$USER_NAME/project && docker compose up -d celery celery_beat 2>&1 >/dev/null") | crontab -
+crontab -l
+```
+#### ПОСЛЕ успешного первого деплоя
+5. Включение Systemd сервиса
+Выполните только после того, как docker compose up -d успешно запустил контейнеры:
+````commandline
+# Все контейнеры должны быть в статусе "Up"
+docker compose ps
+# Веб-приложение должно быть доступно
+curl -I http://localhost:80
+````
+```commandline
+sudo systemctl enable --now docker-frontend.service
+sudo systemctl status docker-frontend.service
+```
+
 ## Использование:
-Откройте в браузере:
-* http://localhost:8000/ или http://localhost:8000/swagger/ (API-документация Swagger)
-* http://localhost:8000/redoc/ (API-документация ReDoc)
-* http://localhost:8000/admin/ (админ-панель)
+После развертывания сервера в браузере будут доступны следующие страницы:
+* http://<server-ip>/ или http://<server-ip>/swagger/ (API-документация Swagger)
+* http://<server-ip>/ (API-документация ReDoc)
+* http://<server-ip>/admin/ (админ-панель)
 
 ## Документация:
-Для получения дополнительной информации обратитесь к [документации](docs/README.md).
+Для получения дополнительной информации обратитесь к [документации].
 
 ## Тестирование:
 Отчет о тестировании находится в файле "index.html" в папке htmlcov.
 
 ## Лицензия:
-Этот проект лицензирован по [лицензии MIT](LICENSE).
+Этот проект лицензирован по [лицензии MIT].
