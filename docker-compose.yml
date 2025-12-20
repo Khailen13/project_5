@@ -1,66 +1,73 @@
+name: project
 services:
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: bash -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    restart: unless-stopped
+    image: ${DOCKER_HUB_USERNAME}/web:latest
+    env_file:
+      - .env
     ports:
       - "8000:8000"
-    env_file:
-      - ./.env
     volumes:
-      - .:/app
-      - static_volume:/app/static
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
     depends_on:
       - db
       - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
 
   nginx:
-    build:
-      context: ./nginx
+    restart: unless-stopped
+    image: ${DOCKER_HUB_USERNAME}/nginx:latest
+    env_file:
+      - .env
     ports:
       - "80:80"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
       - static_volume:/app/staticfiles
     depends_on:
       - web
 
   db:
+    restart: unless-stopped
     image: postgres:16
     env_file:
-      - ./.env
-    ports:
-      - "5432:5432"
+      - .env
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "$POSTGRES_USER"]
-      interval: 30s
-      timeout: 10s
+      test: [ "CMD-SHELL", "pg_isready -U postgres || pg_isready -U $${POSTGRES_USER}" ]
+      interval: 10s
+      timeout: 5s
       retries: 5
 
   redis:
-    image: redis:7
-    ports:
-      - "6379:6379"
+    restart: unless-stopped
+    image: redis:7-alpine
     volumes:
       - redis_data:/data
 
   celery:
-    build: .
-    command: bash -c "sleep 20 && celery -A config worker -l INFO --pool=threads"
+    restart: unless-stopped
+    image: ${DOCKER_HUB_USERNAME}/web:latest
     env_file:
-      - ./.env
+      - .env
+    command: celery -A config worker -l INFO
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   celery_beat:
-    build: .
-    command: bash -c "sleep 20 && celery -A config beat --loglevel=INFO"
+    restart: unless-stopped
+    image: ${DOCKER_HUB_USERNAME}/web:latest
     env_file:
-      - ./.env
+      - .env
+    command: celery -A config beat -l INFO
     depends_on:
       - db
       - redis
@@ -70,3 +77,4 @@ volumes:
   postgres_data:
   redis_data:
   static_volume:
+  media_volume:

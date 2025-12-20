@@ -1,9 +1,9 @@
 name: Django CI/CD Pipeline
 
-on: [push, pull_request]
+on: [push]
 
 env:
-  DEBUG: "True"
+  DEBUG: ${{ secrets.DEBUG }}
   SECRET_KEY: ${{ secrets.SECRET_KEY }}
 
 jobs:
@@ -50,6 +50,7 @@ jobs:
 
 
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -59,14 +60,73 @@ jobs:
         run: echo ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }} | docker login -u ${{ secrets.DOCKER_HUB_USERNAME }} --password-stdin
 
       - name: Build web service image
-        run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }} .
+        run: |
+          docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }} .
+          docker tag ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }} ${{ secrets.DOCKER_HUB_USERNAME }}/web:latest
 
       - name: Build Nginx image
         working-directory: nginx
-        run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }} .
+        run: |
+          docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }} .
+          docker tag ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }} ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:latest
 
       - name: Push web service image
-        run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }}
+        run: |
+          docker push ${{ secrets.DOCKER_HUB_USERNAME }}/web:${{ github.sha }}
+          docker push ${{ secrets.DOCKER_HUB_USERNAME }}/web:latest
 
       - name: Push Nginx image
-        run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }}
+        run: |
+          docker push ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:${{ github.sha }}
+          docker push ${{ secrets.DOCKER_HUB_USERNAME }}/nginx:latest
+
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_KEY }}
+
+      - name: Deploy to server
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USER }}@${{ secrets.SERVER_IP }} << 'EOF'
+            set -euxo pipefail           
+
+            # Очистка и клонирование
+            cd ~
+            rm -rf project
+            mkdir -p project
+            cd project
+            git clone -b ${{ github.ref_name }} https://github.com/${{ github.repository }}.git .
+
+            # Создание .env 
+            echo "SECRET_KEY=${{ secrets.SECRET_KEY }}" > .env
+            echo "DEBUG=${{ secrets.DEBUG }}" >> .env
+            echo "POSTGRES_DB=${{ secrets.POSTGRES_DB }}" >> .env
+            echo "POSTGRES_USER=${{ secrets.POSTGRES_USER }}" >> .env
+            echo "POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}" >> .env
+            echo "POSTGRES_HOST=${{ secrets.POSTGRES_HOST }}" >> .env
+            echo "POSTGRES_PORT=${{ secrets.POSTGRES_PORT }}" >> .env
+            echo "STRIPE_API_KEY=${{ secrets.STRIPE_API_KEY }}" >> .env
+            echo "CELERY_BROKER_URL=${{ secrets.CELERY_BROKER_URL }}" >> .env
+            echo "CELERY_RESULT_BACKEND=${{ secrets.CELERY_RESULT_BACKEND }}" >> .env
+            echo "EMAIL_HOST_USER=${{ secrets.EMAIL_HOST_USER }}" >> .env
+            echo "EMAIL_HOST_PASSWORD=${{ secrets.EMAIL_HOST_PASSWORD }}" >> .env
+            echo "DOCKER_HUB_USERNAME=${{ secrets.DOCKER_HUB_USERNAME }}" >> .env
+
+            # Docker
+            docker compose down --remove-orphans 2>/dev/null || true
+            docker compose build --no-cache
+            docker compose up -d
+            sleep 10
+
+            # Миграции и статика
+            docker compose exec -T web python manage.py migrate --noinput
+            docker compose exec -T web python manage.py collectstatic --noinput
+
+            # Проверка
+            docker compose ps
+          EOF
