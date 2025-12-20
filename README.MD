@@ -180,6 +180,9 @@ curl -I http://localhost:80
 sudo systemctl enable --now docker-frontend.service
 sudo systemctl status docker-frontend.service
 ```
+### Деплой
+Для выполнения автоматического деплоя через GitHub Actions необходимо выполнить push актуальной ветки с локального репозитория на удаленный.
+Информацию о процессе деплоя можно увидеть в Actions репозитория на GitHub.
 
 ## Использование:
 После развертывания сервера в браузере будут доступны следующие страницы:
